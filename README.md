@@ -1,58 +1,152 @@
-# 🧠 Sudoku Oluşturucu ve Çözücü
+# Sudoku Generator and Solver
 
-## Sudoku Oluşturucu ve Çözücü
+A small C++17 library and command line tool that generates sudoku puzzles with a unique solution and solves arbitrary 9x9 puzzles. No third-party dependencies.
 
-Bu program, kullanıcıdan bir zorluk seviyesi ister, verilen seviyeyi kullanarak bir sudoku tahtası oluşturur ve oluşturulan tahtayı çözer.
+This started as a single-file student program in 2021 and was rewritten; see [What changed since 2021](#what-changed-since-2021). A shorter [Turkish section](#türkçe) follows the English one.
 
-Diğer birçok sudoku çözücü programı gibi benimki de 'Geri İzleme' sürecini kullanıyor ve bu süreç oldukça derin yinelemeli çağrılardan oluşuyor, bu nedenle sürecin zihinde görselleştirilmesi kolay değil.
+## Build and test
 
-Nesil kısmı ayrıca çözücü kısmını da kullanır. İşte oluşturma adımları:
+Requires CMake 3.20 or newer and a C++17 compiler.
 
-1. Çapraz 3 alt ızgarayı uygun şekilde rastgele rakamlarla doldurun \(aynı rakamı iki kez kullanmadan\).
-2. Yarısı oluşturulmuş panoyu çözün.
-3. Rastgele sayıları kaldırmaya çalışın ve ortaya çıkan kartın kaldırılan numarayla değişmediğinden emin olun.
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
 
-Çözme adımları:
+Single-configuration generators (Make, Ninja) put the binaries in `build/`; Visual Studio puts them in `build/Release/`. With MinGW, add `-DCMAKE_EXE_LINKER_FLAGS=-static` if the executables cannot find the runtime DLLs.
 
-1. Verilen satır ve sütunun boş olup olmadığını kontrol edin, öyleyse bir rakam deneyin.
-2. Bir değer verilen satır ve sütuna ayarlanmışsa, aynı satırdaki sonraki sayıya gidin. Satır bittiyse, sonraki satıra git.
-3. İlk ile başlayan her satır için 1. ve 2. yapmaya çalışın.
-4. Son satır ve sütuna ulaştığınızda, panoyu doldurmuşsunuz demektir.
-5. Yukarıdaki adımlardaki herhangi bir sorun, daha önce denenen numaralardan birinin sorunlu olduğu anlamına gelir. Öyleyse buna geri dönün, başka bir şeyle değiştirin ve aynı adımları tekrar deneyin.
+## Usage
 
-### Örnek Çıktı
+```
+sudoku generate [--difficulty easy|medium|hard] [--seed N]
+sudoku solve <81 characters, '0' or '.' for empty>
+sudoku --help
+```
 
-<p align="center">
-  <img src="https://user-images.githubusercontent.com/51864516/116006777-655c3d80-a615-11eb-9eb1-a59b271c2a70.png">
-</p>
+```console
+$ sudoku generate --difficulty hard --seed 42
+. . 6 | 5 . . | . . .
+. 7 . | . . . | . . 4
+8 . . | . 1 . | 3 . .
+------+-------+------
+. . 5 | 1 . . | . 4 9
+. 8 . | . . 5 | . . 7
+. . 3 | . . 4 | . . .
+------+-------+------
+6 . . | 2 . 9 | . 7 .
+. . . | . . . | . 2 .
+. 1 . | 8 7 . | 9 6 .
 
-* Program, kullanıcının panoyu çözmeye çalışmasına izin vermez. Bu özellik bir arayüzden sonra gelebilir.
+puzzle: ..65......7......48...1.3....51...49.8...5..7..3..4...6..2.9.7........2..1.87.96.
+clues: 26
+seed: 42
+```
 
-## Sudoku Generator & Solver
+Without `--difficulty` the level is medium. Without `--seed` a random seed is chosen and printed, so any puzzle can be regenerated.
 
-This program asks the user for a difficulty level, generates a sudoku board using given level and solves the generated board.
+Bad input exits with a nonzero status and a message on stderr: 2 for wrong arguments, 1 for a puzzle that has conflicting digits or no solution. If a puzzle has several solutions, `solve` prints one and warns on stderr.
 
-Like many other sudoku solver programs, mine does use 'Backtracking' process too and this process consist quite deep recursive calls, so visualization of the process in the mind is not easy.
+## How it works
 
-Generation part also utilizes solver part. Here is the generation steps:
+**Board** (`include/sudoku/board.hpp`): a value type over 81 bytes, with parsing, printing and conflict checking.
 
-1. Fill the diagonal 3 subgrids with random digits accordingly \(without using same digit twice\).
-2. Solve the half created board.
-3. Try to remove random numbers and make sure the resulting board doesn't change with removed number.
+**Solver** (`include/sudoku/solver.hpp`): backtracking. Used digits of each row, column and box are kept as 9-bit masks, and each step picks the empty cell with the fewest candidates (minimum remaining values). When that cell still has more than one, the solver also checks every row, column and box:
 
-Solving steps:
+- a missing digit that fits in only one cell (hidden single) is placed there without branching on anything else;
+- a missing digit that fits in no cell means the position is a dead end.
 
-1. Check if given row and column is empty, if so, try a digit. 
-2. If a value is set to given row and column, go next number in the same row. If row is ended, go next row.
-3. Try to do 1. and 2. for every row beginning with first.
-4. Once you acheive last row and column, it means you filled the board. 
-5. Any problem in above steps means that one of the previously tried numbers are problematic. So go back to that, change it to something else and try same steps again.
+Neither rule discards a solution, so `count_solutions` is exact up to the caller-given limit.
 
-### Example Output
+**Generator** (`include/sudoku/generator.hpp`):
 
-<p align="center">
-  <img src="https://user-images.githubusercontent.com/51864516/116006777-655c3d80-a615-11eb-9eb1-a59b271c2a70.png">
-</p>
+1. Fill an empty grid with the solver, trying digits in random order.
+2. Visit the 81 cells in shuffled order.
+3. Remove a clue only if `count_solutions(board, 2) == 1` still holds.
+4. Stop at the target clue count, or when every cell has been tried.
 
-* Program does not allow user to try to solve the board. This feature might come after an interface.
+| Difficulty | Target clues |
+|------------|--------------|
+| easy       | 40           |
+| medium     | 32           |
+| hard       | 24           |
 
+A puzzle can end up with **more** clues than the target, when no remaining clue can be removed without creating a second solution. This mostly affects hard. Difficulty here means clue count only; it does not rate which solving techniques a human would need.
+
+A given seed produces the same puzzle on every platform. `std::mt19937_64` is fully specified by the standard, but `std::shuffle` and `std::uniform_int_distribution` are not, so the project implements its own Fisher-Yates and bounded random numbers.
+
+## Benchmark
+
+```sh
+./build/sudoku_bench 200          # Visual Studio: build/Release/sudoku_bench
+```
+
+One run on an Intel Core i5-12450H, Windows 11, g++ 13.1 Release build. Times are in microseconds and will differ on your machine; clue and node counts depend only on the seeds.
+
+| Level  | Mean clues | Generate mean | Generate max | Solve mean | Solve max | Mean search nodes |
+|--------|-----------:|--------------:|-------------:|-----------:|----------:|------------------:|
+| easy   |       40.0 |         147.8 |        222.0 |        4.2 |      16.1 |              42.0 |
+| medium |       32.0 |         224.5 |        386.4 |        9.2 |      23.6 |              51.0 |
+| hard   |       24.7 |         861.3 |       1557.8 |       24.0 |      72.2 |              74.1 |
+
+## Limitations
+
+The only deductions are single candidates and hidden singles; everything else is search. Generated puzzles solve quickly, but hand-crafted inputs can still cost far more. This unsolvable one visits 247,296 search nodes (about 0.15 s for the whole command on the machine above) before reporting "no solution", against a mean of 74 for generated hard puzzles:
+
+```sh
+sudoku solve .....5.8....6.1.43..........1.5........1.6...3.......553.....61........4.........
+```
+
+## What changed since 2021
+
+The original program had a real bug. To check that a clue could be removed, it compared only the **first** solution the solver found with the full grid. A puzzle with a second solution passed that check whenever the intended one was found first.
+
+Measured on the original code with seeds 1 and up (g++ 13.1, -O2), where "difficulty" was the number of removal attempts:
+
+| Original difficulty | Boards with multiple solutions | Average time per board |
+|--------------------:|-------------------------------:|-----------------------:|
+| 100                 | 20 of 20                       | 1783 ms                |
+| 60                  | 66 of 113                      | 342 ms                 |
+| 40                  | 30 of 170                      | 233 ms                 |
+
+The rewrite counts solutions and stops at two, and the tests check uniqueness on 100 generated puzzles per difficulty. The times above are not a like-for-like comparison with the benchmark table, since difficulty is defined differently now.
+
+Also changed: one file became a library, CLI, tests, benchmark and CI; `vector<vector<int>>` became a fixed-size value type; `rand()` seeded with the clock became an explicit, reproducible seed; identifiers and comments are now in English.
+
+## License
+
+[MIT](LICENSE)
+
+## Türkçe
+
+Tek çözümlü sudoku bulmacaları üreten ve verilen 9x9 bulmacaları çözen, C++17 ile yazılmış küçük bir kütüphane ve komut satırı aracı. Harici bağımlılığı yoktur. İlk hâli 2021'de yazılmış tek dosyalık bir öğrenci programıydı.
+
+### Derleme ve test
+
+```sh
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build --config Release
+ctest --test-dir build -C Release --output-on-failure
+```
+
+### Kullanım
+
+```sh
+sudoku generate --difficulty hard --seed 42   # easy, medium veya hard
+sudoku solve <81 karakter; boş hücre için 0 veya .>
+```
+
+### Nasıl çalışır
+
+- **Çözücü:** Geri izleme kullanır. Satır, sütun ve kutulardaki rakamlar bit maskeleriyle tutulur; her adımda en az adayı olan boş hücre seçilir. Bir satır, sütun veya kutuda tek bir hücreye sığan rakam doğrudan yerleştirilir; bir rakam hiçbir hücreye sığmıyorsa o dal budanır.
+- **Üretici:** Rastgele dolu bir ızgara oluşturur, hücreleri karışık sırayla boşaltır ve yalnızca bulmacanın tek çözümü kalıyorsa silme işlemini korur.
+- Hedeflenen ipucu sayıları 40, 32 ve 24'tür. Çözümün tekliği bozulmadan daha fazla ipucu silinemiyorsa bulmacada hedeften fazla ipucu kalabilir.
+- Aynı tohum (seed) her platformda aynı bulmacayı üretir.
+
+### 2021'den bu yana
+
+Eski program, bir ipucunu silerken yalnızca çözücünün bulduğu **ilk** çözümü karşılaştırıyordu; bu yüzden birden fazla çözümü olan bulmacalar denetimden geçiyordu. 100 zorluk seviyesinde 20 tahtanın 20'si, 60'ta 113 tahtanın 66'sı, 40'ta ise 170 tahtanın 30'u birden fazla çözümlüydü. Yeni sürüm çözümleri sayar ve ikinci çözümü bulduğu anda silme işlemini geri alır.
+
+### Lisans
+
+[MIT](LICENSE)
