@@ -2,7 +2,7 @@
 
 A small C++17 library and command line tool that generates sudoku puzzles with a unique solution and solves arbitrary 9x9 puzzles. No third-party dependencies.
 
-This started as a single-file student program in 2021 and was rewritten; see [What changed since 2021](#what-changed-since-2021). A shorter [Turkish section](#türkçe) follows the English one.
+An old student project from 2021, modernized in 2026 with AI assistance. A shorter [Turkish section](#türkçe) follows the English one.
 
 ## Build and test
 
@@ -97,29 +97,13 @@ The only deductions are single candidates and hidden singles; everything else is
 sudoku solve .....5.8....6.1.43..........1.5........1.6...3.......553.....61........4.........
 ```
 
-## What changed since 2021
-
-The original program had a real bug. To check that a clue could be removed, it compared only the **first** solution the solver found with the full grid. A puzzle with a second solution passed that check whenever the intended one was found first.
-
-Measured on the original code with seeds 1 and up (g++ 13.1, -O2), where "difficulty" was the number of removal attempts:
-
-| Original difficulty | Boards with multiple solutions | Average time per board |
-|--------------------:|-------------------------------:|-----------------------:|
-| 100                 | 20 of 20                       | 1783 ms                |
-| 60                  | 66 of 113                      | 342 ms                 |
-| 40                  | 30 of 170                      | 233 ms                 |
-
-The rewrite counts solutions and stops at two, and the tests check uniqueness on 100 generated puzzles per difficulty. The times above are not a like-for-like comparison with the benchmark table, since difficulty is defined differently now.
-
-Also changed: one file became a library, CLI, tests, benchmark and CI; `vector<vector<int>>` became a fixed-size value type; `rand()` seeded with the clock became an explicit, reproducible seed; identifiers and comments are now in English.
-
 ## License
 
 [MIT](LICENSE)
 
 ## Türkçe
 
-Tek çözümlü sudoku bulmacaları üreten ve verilen 9x9 bulmacaları çözen, C++17 ile yazılmış küçük bir kütüphane ve komut satırı aracı. Harici bağımlılığı yoktur. İlk hâli 2021'de yazılmış tek dosyalık bir öğrenci programıydı.
+Tek çözümlü sudoku bulmacaları üreten ve verilen 9x9 bulmacaları çözen, C++17 ile yazılmış küçük bir kütüphane ve komut satırı aracı. Harici bağımlılığı yoktur. 2021'den kalma eski bir öğrenci projesidir; 2026'da yapay zekâ desteğiyle yenilendi.
 
 ### Derleme ve test
 
@@ -142,10 +126,6 @@ sudoku solve <81 karakter; boş hücre için 0 veya .>
 - **Üretici:** Rastgele dolu bir ızgara oluşturur, hücreleri karışık sırayla boşaltır ve yalnızca bulmacanın tek çözümü kalıyorsa silme işlemini korur.
 - Hedeflenen ipucu sayıları 40, 32 ve 24'tür. Çözümün tekliği bozulmadan daha fazla ipucu silinemiyorsa bulmacada hedeften fazla ipucu kalabilir.
 - Aynı tohum (seed) her platformda aynı bulmacayı üretir.
-
-### 2021'den bu yana
-
-Eski program, bir ipucunu silerken yalnızca çözücünün bulduğu **ilk** çözümü karşılaştırıyordu; bu yüzden birden fazla çözümü olan bulmacalar denetimden geçiyordu. 100 zorluk seviyesinde 20 tahtanın 20'si, 60'ta 113 tahtanın 66'sı, 40'ta ise 170 tahtanın 30'u birden fazla çözümlüydü. Yeni sürüm çözümleri sayar ve ikinci çözümü bulduğu anda silme işlemini geri alır.
 
 ### Lisans
 
