@@ -1,0 +1,31 @@
+name: CI
+
+on:
+  push:
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: ${{ matrix.name }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: ubuntu-gcc, os: ubuntu-latest, cxx: g++ }
+          - { name: ubuntu-clang, os: ubuntu-latest, cxx: clang++ }
+          - { name: windows-msvc, os: windows-latest, cxx: cl }
+    steps:
+      - uses: actions/checkout@v4
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DSUDOKU_WERROR=ON
+        env:
+          # Ignored by the Visual Studio generator, which always uses MSVC.
+          CXX: ${{ matrix.cxx }}
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+      - name: Test
+        run: ctest --test-dir build -C Release --output-on-failure
